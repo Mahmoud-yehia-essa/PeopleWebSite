@@ -14,7 +14,7 @@ class SeedGlobalPalestineGroupCommand extends Command
 {
     protected $signature = 'wiselook:seed-palestine-group';
 
-    protected $description = 'Create the Global Gathering for Palestine user, open group, and 300 multi-year discussion topics (2017-2026)';
+    protected $description = 'Create the Global Gathering for Palestine user, open group, and 900 multi-year Palestine & Gaza discussion topics (2017-2026)';
 
     public function handle(): int
     {
