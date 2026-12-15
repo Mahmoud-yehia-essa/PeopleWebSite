@@ -35,15 +35,25 @@ class GroupSiteApiController extends Controller
 
 
         $type = $request->input('type', 'available_groups');
-        $limit = (int)$request->input('limit', 20);
-        $offset = (int)$request->input('offset', 0);
-        $search = $request->input('search');
+        $requestedLimit = (int)$request->input('limit', 0);
+        $offset = max(0, (int)$request->input('offset', 0));
+        $search = trim((string)$request->input('search', ''));
 
-        $query = GroupSite::with(['admin'])
+        // التطبيق المنشور يطلب الصفحة الأولى فقط (offset=0, limit=20) دون ترقيم صفحات لاحق
+        // ويُجري البحث محلياً داخل القائمة المُرجعة؛ لذلك عند الطلب الأولي نُرجع جميع المجموعات
+        // النشطة (بحد أقصى آمن 1000) حتى تظهر كافة مجموعات الموقع ويشملها البحث في التطبيق.
+        $maxLimit = 1000;
+        if ($offset === 0 && $search === '' && ($requestedLimit <= 0 || $requestedLimit === 20)) {
+            $limit = $maxLimit;
+        } else {
+            $limit = $requestedLimit > 0 ? min($requestedLimit, $maxLimit) : $maxLimit;
+        }
+
+        $query = GroupSite::with(['admin:id,first_name,last_name,profile_picture'])
             ->withCount(['members', 'subjects'])
             ->where('status', '!=', 'archived');
 
-        if ($search) {
+        if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
                   ->orWhere('description', 'like', "%{$search}%");
@@ -70,7 +80,16 @@ class GroupSiteApiController extends Controller
                         ->take($limit)
                         ->get();
 
-        $formattedGroups = $groups->map(function ($g) use ($currentUserId) {
+        // جلب المجموعات المنضم إليها المستخدم باستعلام واحد لتجنب استعلامات N+1
+        $joinedGroupIds = [];
+        if ($currentUserId > 0) {
+            $joinedGroupIds = GroupSiteUser::where('user_id', $currentUserId)
+                ->pluck('group_site_id')
+                ->flip()
+                ->all();
+        }
+
+        $formattedGroups = $groups->map(function ($g) use ($currentUserId, $joinedGroupIds) {
             $admin = $g->admin;
             $adminAvatar = asset('images/default_profile.png');
             if ($admin && $admin->profile_picture && $admin->profile_picture !== 'non') {
@@ -93,12 +112,7 @@ class GroupSiteApiController extends Controller
                     : asset('upload/group_site_logos/' . basename($g->logo_path));
             }
 
-            $isJoined = false;
-            if ($currentUserId > 0) {
-                $isJoined = GroupSiteUser::where('group_site_id', $g->id)
-                    ->where('user_id', $currentUserId)
-                    ->exists();
-            }
+            $isJoined = isset($joinedGroupIds[$g->id]);
 
             return [
                 'id'             => (int)$g->id,

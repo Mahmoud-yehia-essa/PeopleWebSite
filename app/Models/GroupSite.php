@@ -31,14 +31,15 @@ class GroupSite extends Model
     }
 
     /**
-     * ترتيب المجموعات بحيث تظهر المثبتة أولاً حسب الترتيب ثم الأحدث
+     * ترتيب المجموعات بحيث تظهر المثبتة أولاً حسب الترتيب ثم الأحدث نشاطاً/تحديثاً وإنشاءً
      */
     public function scopeOrderedWithPinned($query)
     {
         return $query->orderByDesc('is_pinned')
             ->orderBy('pin_order', 'asc')
             ->orderByDesc('pinned_at')
-            ->latest();
+            ->orderByRaw('COALESCE(updated_at, created_at) DESC')
+            ->orderByDesc('id');
     }
 
     /**
